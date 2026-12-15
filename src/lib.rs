@@ -413,7 +413,7 @@ fn is_reparse_point(_: &fs::DirEntry) -> bool {
 /// pack made on Windows may say `images/1440` for `Images/1440.JPG`, so a miss is retried against the folder listing.
 #[derive(Default)]
 struct Finder {
-    listings: HashMap<PathBuf, HashMap<String, OsString>>, // folder -> lowercase name -> real name
+    listings: HashMap<PathBuf, HashMap<String, Vec<OsString>>>, // folder -> lowercase name -> real names
 }
 
 impl Finder {
@@ -436,27 +436,32 @@ impl Finder {
         if cfg!(windows) {
             return None;
         }
-        // the folder part, matched without case
+        // the folder part, matched without case: every folder that matches (on Linux "photos" and "Photos" can both
+        // exist, and the photo may be in either)
         let rel_path = Path::new(&rel);
-        let mut dir = folder.to_path_buf();
-        let parent = rel_path.parent().unwrap_or(Path::new(""));
-        for c in parent.components() {
-            match c {
-                Component::Normal(n) => dir = self.real(&dir, &n.to_string_lossy(), true)?,
-                Component::ParentDir => {
-                    dir.pop();
-                }
-                Component::CurDir => {}
+        let mut dirs = vec![folder.to_path_buf()];
+        for c in rel_path.parent().unwrap_or(Path::new("")).components() {
+            dirs = match c {
+                Component::Normal(n) => dirs.iter().flat_map(|d| self.matches(d, &n.to_string_lossy(), true)).collect(),
+                Component::ParentDir => dirs.into_iter().map(|mut d| { d.pop(); d }).collect(),
+                Component::CurDir => dirs,
                 _ => return None,
-            }
+            };
         }
         let name = rel_path.file_name()?.to_string_lossy().to_string();
+        let mut names = Vec::new();
         if EXTS.contains(&ext.as_str()) {
-            if let Some(p) = self.real(&dir, &name, false) {
-                return Some(p);
+            names.push(name.clone());
+        }
+        names.extend(EXTS.iter().map(|e| format!("{name}{e}")));
+        for d in &dirs {
+            for n in &names {
+                if let Some(p) = self.matches(d, n, false).into_iter().next() {
+                    return Some(p);
+                }
             }
         }
-        EXTS.iter().find_map(|e| self.real(&dir, &format!("{name}{e}"), false))
+        None
     }
 
     /// `dir/name` if it exists as a file, any case.
@@ -465,21 +470,27 @@ impl Finder {
         if p.is_file() {
             return Some(p);
         }
-        if cfg!(windows) { None } else { self.real(dir, name, false) }
+        if cfg!(windows) { None } else { self.matches(dir, name, false).into_iter().next() }
     }
 
-    fn real(&mut self, dir: &Path, name: &str, want_dir: bool) -> Option<PathBuf> {
+    /// Everything in `dir` named `name` without regard to case (folders or files), in a fixed order.
+    fn matches(&mut self, dir: &Path, name: &str, want_dir: bool) -> Vec<PathBuf> {
         let listing = self.listings.entry(dir.to_path_buf()).or_insert_with(|| {
-            fs::read_dir(dir).map(|rd| {
-                let mut m = HashMap::new();
+            let mut m: HashMap<String, Vec<OsString>> = HashMap::new();
+            if let Ok(rd) = fs::read_dir(dir) {
                 for e in rd.filter_map(Result::ok) {
-                    m.entry(e.file_name().to_string_lossy().to_lowercase()).or_insert(e.file_name());
+                    m.entry(e.file_name().to_string_lossy().to_lowercase()).or_default().push(e.file_name());
                 }
-                m
-            }).unwrap_or_default()
+            }
+            for v in m.values_mut() {
+                v.sort();
+            }
+            m
         });
-        let p = dir.join(listing.get(&name.to_lowercase())?);
-        if (want_dir && p.is_dir()) || (!want_dir && p.is_file()) { Some(p) } else { None }
+        listing.get(&name.to_lowercase()).into_iter().flatten()
+            .map(|n| dir.join(n))
+            .filter(|p| if want_dir { p.is_dir() } else { p.is_file() })
+            .collect()
     }
 }
 
