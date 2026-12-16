@@ -8,7 +8,7 @@
 //! `[graphics/]pictures/club/<id>/stadium` links a photo to a club (`team/<id>/stadium` is used only when no club
 //! record exists for that id). Records to `pictures/stadium/<id>/stadium` (inside) or `/background` (outside), as in
 //! sortitoutsi's packs, link a STADIUM: FM27 doesn't tell the skin a club's stadium, so a table taken from FM27's
-//! database (stadium-clubs.txt, made by the make-stadium-table program) gives the photo to every club that plays
+//! database (stadium-clubs.csv, made by the make-stadium-table program) gives the photo to every club that plays
 //! there; a club's own photo wins, an inside photo beats an outside one. Two exceptions: a stadium line with the id of
 //! the club its photo is also linked to, for a club FM27 doesn't place there, is the club id in the wrong place and is
 //! skipped; and a club whose own photo the pack ties to another ground than FM27's (an older pack: the club has moved)
@@ -32,7 +32,7 @@ use std::sync::LazyLock;
 pub const OUT_NAME: &str = "Stadium Pack";
 pub const MARKER: &str = "<!-- made by stadium-pack-converter (Kojuro skin) -->";
 pub const CREDITS: &str = include_str!("../CREDITS.txt");
-const EMBEDDED_TABLE: &str = include_str!(concat!(env!("OUT_DIR"), "/stadium-clubs.txt"));
+const EMBEDDED_TABLE: &str = include_str!(concat!(env!("OUT_DIR"), "/stadium-clubs.csv"));
 const EXTS: [&str; 5] = [".jpg", ".jpeg", ".png", ".bmp", ".tga"];
 /// FM27 on Steam (Linux players run it through Proton, inside this app's prefix).
 const FM27_STEAM_APP: &str = "4530370";
@@ -46,7 +46,7 @@ static STADIUM_TO: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^(?:graphics/)?pictures/stadium/([0-9]+)/(stadium|background)$").unwrap());
 static COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->").unwrap());
 
-/// stadium id -> the clubs that play there ("~club": a twin stadium record at the same spot, see [`load_table`]).
+/// stadium id -> the clubs that play there ("~club": same_spot, a twin stadium record at the same spot, see [`load_table`]).
 pub type Table = HashMap<String, Vec<String>>;
 
 #[derive(Debug, Default, Clone)]
@@ -92,31 +92,30 @@ impl Report {
     }
 }
 
-/// Lines: `<stadium id> <club id> [<club id> ...] [~<club id> ...]`, `#` starts a comment. `~club`: the club's own
-/// stadium is another record at the same spot (FM keeps some grounds twice), used only when that one has no photo.
+/// The CSV make-stadium-table writes: `stadium_id,club_id,same_spot`, one row per club at a stadium. same_spot "yes":
+/// the club's own stadium is another record at the same spot (FM keeps some grounds twice), used only when that one has
+/// no photo; it becomes `~club` in the [`Table`]. The header, and any row that doesn't start with two ids, is skipped.
+/// `;` works as well as `,` (a spreadsheet in some languages saves it so), and so do quotes and a byte order mark.
 pub fn load_table(text: &str) -> Table {
     let mut t = Table::new();
+    let id = |s: &str| !s.is_empty() && all_digits(s);
     for line in text.lines() {
-        let line = line.split('#').next().unwrap_or("");
-        let f: Vec<&str> = line.split([' ', '\t', ',', ';']).filter(|s| !s.is_empty()).collect();
-        let club_ok = |x: &&str| {
-            let c = x.trim_start_matches('~');
-            !c.is_empty() && all_digits(c)
-        };
-        if f.len() < 2 || !all_digits(f[0]) || !f[1..].iter().all(club_ok) {
+        let f: Vec<&str> =
+            line.trim_start_matches('\u{feff}').split([',', ';', '\t']).map(|s| s.trim().trim_matches('"').trim()).collect();
+        if f.len() < 2 || !id(f[0]) || !id(f[1]) {
             continue;
         }
+        let twin = f.get(2).is_some_and(|s| ["yes", "y", "1", "true"].contains(&s.to_ascii_lowercase().as_str()));
+        let club = if twin { format!("~{}", f[1]) } else { f[1].to_string() };
         let l = t.entry(f[0].to_string()).or_default();
-        for c in &f[1..] {
-            if !l.iter().any(|x| x == c) {
-                l.push(c.to_string());
-            }
+        if !l.contains(&club) {
+            l.push(club);
         }
     }
     t
 }
 
-/// The table built into the app (empty when it was built without stadium-clubs.txt).
+/// The table built into the app (empty when it was built without stadium-clubs.csv).
 pub fn embedded_table() -> Table {
     load_table(EMBEDDED_TABLE)
 }

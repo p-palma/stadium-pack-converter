@@ -1,5 +1,5 @@
 # Builds and tests the converter on Windows, Linux and Mac. A tag like v2.0.0 also makes a GitHub release with the
-# three downloads. The stadium table (stadium-clubs.txt) must be in the repo for the builds to embed it.
+# three downloads. The stadium table (resources/stadium-clubs.csv) must be in the repo for the builds to embed it.
 name: build
 
 on:
@@ -28,8 +28,9 @@ jobs:
       - name: Stadium table present?
         shell: bash
         run: |
-          if [ -f stadium-clubs.txt ]; then echo "stadium-clubs.txt: $(wc -l < stadium-clubs.txt) lines"
-          else echo "::warning::stadium-clubs.txt is missing: this build can't place photos named by stadium id"; fi
+          T=resources/stadium-clubs.csv
+          if [ -f $T ]; then echo "$T: $(($(wc -l < $T) - 1)) rows"
+          else echo "::warning::$T is missing: this build can't place photos named by stadium id"; fi
 
       - name: Mac targets
         if: matrix.name == 'mac'

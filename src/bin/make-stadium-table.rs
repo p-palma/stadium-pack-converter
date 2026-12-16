@@ -1,9 +1,11 @@
-//! Makes stadium-clubs.txt (stadium id -> the clubs that play there) from FM27's own database.
+//! Makes stadium-clubs.csv (stadium id -> the clubs that play there) from FM27's own database.
 //!
 //! Stadium packs such as sortitoutsi's name their photos after FM's STADIUM id, but the Kojuro skin can only ask for a
 //! picture by CLUB id. This table lets the converter give each stadium photo to the clubs that play there.
 //!
-//!     cargo run --release --bin make-stadium-table -- ["<FM27 folder>"] [--out stadium-clubs.txt]
+//!     cargo run --release --bin make-stadium-table -- ["<FM27 folder>"] [--out resources/stadium-clubs.csv]
+//!
+//! The CSV has one row per club at a stadium: `stadium_id,club_id,same_spot`, ids only (a spreadsheet opens it).
 //!
 //! Reads only; nothing in the game folder changes. Run it again after an FM update that changes the database (a new
 //! FM version for sure), then rebuild the app, which embeds the table.
@@ -16,7 +18,8 @@
 //! - Team table (one record per club, plus the national sides): a club's record starts 0a 00, and the int32 at +17 is
 //!   the row of its home stadium (-1 = none). Braga -> 741568, Roma and Lazio -> 1211 (Olimpico), checked.
 //! - FM keeps some grounds twice (San Siro: 1205 for Inter, 156312 for Milan, same coordinates). Stadiums at the same
-//!   spot count as one ground: their clubs are added with a "~" (used only when the club's own stadium has no photo).
+//!   spot count as one ground: their clubs are added with same_spot "yes" (used only when the club's own stadium has
+//!   no photo).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -30,7 +33,7 @@ const STADIUM_SIG: &[u8] = &[0x01, 0x00, 0x6c, 0x07];
 
 fn main() -> ExitCode {
     let mut fm = PathBuf::from(DEFAULT_FM);
-    let mut out = PathBuf::from("stadium-clubs.txt");
+    let mut out = PathBuf::from("resources/stadium-clubs.csv");
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < args.len() {
@@ -138,28 +141,31 @@ fn make(fm: &Path, out: &Path) -> Result<(), String> {
     }
 
     let stamp = std::fs::metadata(&src).and_then(|m| m.modified()).map(utc_date).unwrap_or_default();
-    let mut text = String::from("# Stadium Pack Converter: stadium id, then the clubs that play there (FM27 database ids).\n");
-    text += "# \"~club\": the club plays at another stadium record at the same spot (used only when its own has no photo).\n";
-    text += &format!("# Made by make-stadium-table from server_db.dat of {stamp}.\n");
+    // one row per club at a stadium; same_spot "yes": the club's own stadium is another record at the same spot
+    let mut text = String::from("stadium_id,club_id,same_spot\n");
     let all: BTreeSet<i32> = clubs_at.keys().chain(near.keys()).copied().collect();
     let empty = BTreeSet::new();
+    let mut rows = 0;
     for sid in all {
         let own = clubs_at.get(&sid).unwrap_or(&empty);
-        let mut line = sid.to_string();
         for c in own {
-            line += &format!(" {c}");
+            text += &format!("{sid},{c},\n");
+            rows += 1;
         }
         for c in near.get(&sid).unwrap_or(&empty).iter().filter(|c| !own.contains(c)) {
-            line += &format!(" ~{c}");
+            text += &format!("{sid},{c},yes\n");
+            rows += 1;
         }
-        text += &line;
-        text.push('\n');
+    }
+    if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     std::fs::write(out, text).map_err(|e| format!("{}: {e}", out.display()))?;
     let shared = clubs_at.values().filter(|v| v.len() > 1).count();
     let pairs: usize = twin.values().map(Vec::len).sum::<usize>() / 2;
-    eprintln!("{} clubs have a home stadium; {} stadiums used, {shared} by more than one club; {pairs} same-spot stadium pairs. Wrote {}",
-        plays.len(), clubs_at.len(), out.display());
+    eprintln!("{} clubs have a home stadium; {} stadiums used, {shared} by more than one club; {pairs} same-spot stadium pairs.",
+        plays.len(), clubs_at.len());
+    eprintln!("Wrote {} ({rows} rows) from server_db.dat of {stamp}.", out.display());
     Ok(())
 }
 

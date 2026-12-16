@@ -11,7 +11,7 @@ default-run = "stadium-pack-converter"
 name = "stadium-pack-converter"
 path = "src/main.rs"
 
-# Makes stadium-clubs.txt from FM27's own database (run once per FM database update; see README).
+# Makes stadium-clubs.csv from FM27's own database (run once per FM database update; see README).
 [[bin]]
 name = "make-stadium-table"
 path = "src/bin/make-stadium-table.rs"

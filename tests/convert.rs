@@ -45,7 +45,20 @@ fn ids(out: &Path) -> Vec<String> {
     result(out).into_iter().map(|(c, _, _)| c).collect()
 }
 
-const TABLE: &str = "# test table\n1205 1135 ~1099\n156312 1099 ~1135\n1211\t1100,1140\n1440 1028\n741568 1488\n1488 2395\n603 603 2000104563\n";
+// the CSV make-stadium-table writes (Milan and Inter: San Siro is two records at the same spot)
+const TABLE: &str = "stadium_id,club_id,same_spot
+1205,1135,
+1205,1099,yes
+156312,1099,
+156312,1135,yes
+1211,1100,
+1211,1140,
+1440,1028,
+741568,1488,
+1488,2395,
+603,603,
+603,2000104563,
+";
 
 fn sortitoutsi(root: &Path) {
     let ins = root.join("sortitoutsi Stadium Backgrounds/stadium_insides");
@@ -140,7 +153,7 @@ fn a_club_keyed_packs_stadium_lines_reach_the_other_clubs_at_that_ground() {
     put(&d.join("pack/portugal/braga.png"), "braga");
     put(&d.join("pack/portugal/villa.png"), "villa");
     let out = d.join("out");
-    let r = convert(&[d.join("pack")], &out, &load_table(&format!("{TABLE}741568 2000500000\n")));
+    let r = convert(&[d.join("pack")], &out, &load_table(&format!("{TABLE}741568,2000500000,\n")));
     let got: Vec<(String, String)> = result(&out).into_iter().map(|(c, _, t)| (c, t)).collect();
     assert_eq!(got, [
         ("603".into(), "villa".into()),
@@ -283,11 +296,12 @@ fn the_pack_being_written_is_not_read() {
 }
 
 #[test]
-fn table_lines() {
-    let t = load_table("# c\n1 2 3 ~4 # tail\n5\n6 x\n7;8,9\n7 8 10\n\n");
+fn table_csv_rows() {
+    // as written, and as a spreadsheet saves it again: a byte order mark, ";" in some languages, quotes, spaces
+    let t = load_table("\u{feff}stadium_id,club_id,same_spot\n1,2,\n1,3\n1,4,yes\n1,2,\n5,\n6,x,\n,7,\n7;8;\n\"7\"; 9 ;Yes\n\n");
     assert_eq!(t.len(), 2);
     assert_eq!(t["1"], ["2", "3", "~4"]);
-    assert_eq!(t["7"], ["8", "9", "10"]);
+    assert_eq!(t["7"], ["8", "~9"]);
 }
 
 #[test]
