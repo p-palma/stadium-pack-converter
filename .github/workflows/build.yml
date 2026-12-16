@@ -64,7 +64,7 @@ jobs:
             target/aarch64-apple-darwin/release/stadium-pack-converter target/x86_64-apple-darwin/release/stadium-pack-converter
           VERSION=$(grep -m1 '^version' Cargo.toml | cut -d '"' -f2)
           ICON=""
-          if sips -s format png resources/app.ico --out icon.png >/dev/null 2>&1; then
+          if cp resources/app.png icon.png; then  # the 1024 px drawing: sharp at Retina sizes
             mkdir icon.iconset
             for s in 16 32 128 256 512; do
               sips -z $s $s icon.png --out icon.iconset/icon_${s}x${s}.png >/dev/null
