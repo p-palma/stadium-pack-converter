@@ -104,8 +104,8 @@ fn without_a_table_stadium_photos_are_only_counted() {
 
 #[test]
 fn a_clubs_own_photo_wins_and_its_stadium_line_is_not_a_stadium_id() {
-    // Mini Stadiums style: club, team and stadium lines all with the club id 1488. Stadium 1488 is another club's
-    // ground (2395), which must not get Braga's photo.
+    // A pack that writes the club id 1488 in its stadium line too. Stadium 1488 is another club's ground (2395), and
+    // FM27 doesn't place Braga there, so that line is the club id in the wrong place: 2395 must not get Braga's photo.
     let d = tmp("mini");
     put(&d.join("pack/portugal/config.xml"), &config(&[
         ("braga", "graphics/pictures/club/1488/stadium"),
@@ -122,6 +122,60 @@ fn a_clubs_own_photo_wins_and_its_stadium_line_is_not_a_stadium_id() {
     convert(&[d.join("pack"), d.join("pack2")], &out, &load_table(TABLE));
     let braga = result(&out).into_iter().find(|(c, _, _)| c == "1488").unwrap();
     assert_eq!(braga.2, "braga");
+}
+
+#[test]
+fn a_club_keyed_packs_stadium_lines_reach_the_other_clubs_at_that_ground() {
+    // Mini Stadiums (FM24): each photo has stadium, team and club lines, and the stadium id is the real ground's.
+    // Braga's women (2000500000 here) play at Braga's ground in FM27 and get its photo through the stadium line.
+    let d = tmp("mini-ground");
+    put(&d.join("pack/portugal/config.xml"), &config(&[
+        ("braga", "graphics/pictures/stadium/741568/stadium"),
+        ("braga", "graphics/pictures/team/1488/stadium"),
+        ("braga", "graphics/pictures/club/1488/stadium"),
+        // FM's oldest grounds have their club's id: FM27 places Aston Villa (603) at 603, so it's a real ground
+        ("villa", "graphics/pictures/stadium/603/stadium"),
+        ("villa", "graphics/pictures/club/603/stadium"),
+    ]));
+    put(&d.join("pack/portugal/braga.png"), "braga");
+    put(&d.join("pack/portugal/villa.png"), "villa");
+    let out = d.join("out");
+    let r = convert(&[d.join("pack")], &out, &load_table(&format!("{TABLE}741568 2000500000\n")));
+    let got: Vec<(String, String)> = result(&out).into_iter().map(|(c, _, t)| (c, t)).collect();
+    assert_eq!(got, [
+        ("603".into(), "villa".into()),
+        ("1488".into(), "braga".into()),
+        ("2000104563".into(), "villa".into()),
+        ("2000500000".into(), "braga".into()),
+    ]);
+    assert_eq!((r.from_stadium, r.stadium_no_club), (2, 0));
+}
+
+#[test]
+fn a_club_that_moved_since_the_pack_gets_its_fm27_grounds_photo() {
+    // An older pack ties club 1028's photo to stadium 5555, its ground then. FM27 has 1028 at 1440, and the card
+    // shows 1440's name, so the pack's photo of 1440 (another club's then) is the one to use.
+    let d = tmp("moved");
+    put(&d.join("pack/config.xml"), &config(&[
+        ("old", "graphics/pictures/stadium/5555/stadium"),
+        ("old", "graphics/pictures/club/1028/stadium"),
+        ("new", "graphics/pictures/stadium/1440/stadium"),
+        ("new", "graphics/pictures/club/4242/stadium"),
+    ]));
+    put(&d.join("pack/old.png"), "old-ground");
+    put(&d.join("pack/new.png"), "fm27-ground");
+    let out = d.join("out");
+    let r = convert(&[d.join("pack")], &out, &load_table(TABLE));
+    let got: Vec<(String, String)> = result(&out).into_iter().map(|(c, _, t)| (c, t)).collect();
+    assert_eq!(got, [("1028".into(), "fm27-ground".into()), ("4242".into(), "fm27-ground".into())]);
+    assert_eq!((r.moved, r.from_stadium), (1, 1));
+
+    // with no photo of its FM27 ground in the packs, it keeps the pack's photo
+    fs::remove_file(d.join("pack/new.png")).unwrap();
+    let r = convert(&[d.join("pack")], &out, &load_table(TABLE));
+    let got: Vec<(String, String)> = result(&out).into_iter().map(|(c, _, t)| (c, t)).collect();
+    assert_eq!(got, [("1028".into(), "old-ground".into())]);
+    assert_eq!(r.moved, 0);
 }
 
 #[test]

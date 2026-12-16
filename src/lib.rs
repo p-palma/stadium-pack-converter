@@ -9,7 +9,11 @@
 //! record exists for that id). Records to `pictures/stadium/<id>/stadium` (inside) or `/background` (outside), as in
 //! sortitoutsi's packs, link a STADIUM: FM27 doesn't tell the skin a club's stadium, so a table taken from FM27's
 //! database (stadium-clubs.txt, made by the make-stadium-table program) gives the photo to every club that plays
-//! there; a club's own photo wins, an inside photo beats an outside one. The id always comes from the config's "to";
+//! there; a club's own photo wins, an inside photo beats an outside one. Two exceptions: a stadium line with the id of
+//! the club its photo is also linked to, for a club FM27 doesn't place there, is the club id in the wrong place and is
+//! skipped; and a club whose own photo the pack ties to another ground than FM27's (an older pack: the club has moved)
+//! gets the packs' photo of its FM27 ground instead, when they have one, since the card shows that ground's name.
+//! The id always comes from the config's "to";
 //! "from" only finds the file, so file names don't matter. Folders with "stadium" in their path and no config.xml in
 //! them or above them also count files named `<club id>.<ext>` (a pack with a config says what its files are:
 //! sortitoutsi's `images/<stadium id>.png` are not club ids). The first source in the list wins a club.
@@ -56,6 +60,7 @@ pub struct Report {
     pub loose_files: usize,
     pub bad_ids: usize,
     pub from_stadium: usize,
+    pub moved: usize,
     pub stadium_no_club: usize,
     pub stadium_no_photo: usize,
     pub notes: Vec<String>,
@@ -72,6 +77,7 @@ impl Report {
         };
         line(self.loose_files, format!("{} of them from files named after the club ID.", self.loose_files));
         line(self.from_stadium, format!("{} of them from photos of the stadium the club plays in.", self.from_stadium));
+        line(self.moved, format!("{} of those clubs moved ground since the pack was made: they get their FM27 ground, not the pack's photo for them.", self.moved));
         line(self.duplicates, format!("{} photos skipped: a pack higher in the list already had that club.", self.duplicates));
         line(self.stadium_no_club, format!("{} stadium photos skipped: no club in FM27's database plays there.", self.stadium_no_club));
         line(self.stadium_linked, format!("{} photos skipped: linked to a stadium, not a club (FM27 can't place those).", self.stadium_linked));
@@ -251,9 +257,11 @@ pub fn scan(
 ) -> IndexMap<String, PathBuf> {
     let mut club: IndexMap<String, PathBuf> = IndexMap::new();
     let mut team: IndexMap<String, PathBuf> = IndexMap::new();
-    let mut inside: IndexMap<String, PathBuf> = IndexMap::new(); // stadium id -> photo (pictures/stadium/<id>/stadium)
-    let mut outside: IndexMap<String, PathBuf> = IndexMap::new(); // stadium id -> photo (.../background)
-    let mut club_photos: HashSet<String> = HashSet::new(); // photos a pack already links to a club
+    // stadium id -> its photos in pack order (pictures/stadium/<id>/stadium inside, .../background outside)
+    let mut inside: IndexMap<String, Vec<PathBuf>> = IndexMap::new();
+    let mut outside: IndexMap<String, Vec<PathBuf>> = IndexMap::new();
+    let mut photo_clubs: HashMap<String, Vec<String>> = HashMap::new(); // photo -> the clubs a pack links it to
+    let mut photo_grounds: HashMap<String, Vec<String>> = HashMap::new(); // photo -> the stadiums a pack links it to
     let mut listed: HashSet<String> = HashSet::new(); // stadium ids the packs list, photo or not (update packs list them all)
     let skip = key(&full(output));
     let mut finder = Finder::default();
@@ -301,7 +309,7 @@ pub fn scan(
                         }
                         match finder.photo(d, from) {
                             Some(p) => {
-                                club_photos.insert(key(&p));
+                                photo_clubs.entry(key(&p)).or_default().push(id.clone());
                                 target.insert(id, p);
                             }
                             None => r.missing += 1,
@@ -310,12 +318,10 @@ pub fn scan(
                         let sid = sm[1].to_string();
                         let into = if sm[2].eq_ignore_ascii_case("stadium") { &mut inside } else { &mut outside };
                         listed.insert(sid.clone());
-                        if into.contains_key(&sid) {
-                            continue;
-                        }
                         // counted at the end if no pack has a photo for it
                         if let Some(p) = finder.photo(d, from) {
-                            into.insert(sid, p);
+                            photo_grounds.entry(key(&p)).or_default().push(sid.clone());
+                            into.entry(sid).or_default().push(p);
                         }
                     }
                 }
@@ -346,15 +352,47 @@ pub fn scan(
 
     // Stadium photos go to the clubs that play there (all of them when a ground is shared). A club's own photo wins;
     // an inside photo beats an outside one.
-    for (k, v) in outside {
-        inside.entry(k).or_insert(v);
+    r.stadium_no_photo = listed.iter().filter(|s| !inside.contains_key(*s) && !outside.contains_key(*s)).count();
+    let plays = |c: &str, s: &str| table.get(s).is_some_and(|l| l.iter().any(|x| x.trim_start_matches('~') == c));
+    // A stadium line with the id of a club its photo is also linked to, when FM27 doesn't place that club there, is
+    // the club id in the wrong place (FM27's stadium with that number is another ground): not a stadium line.
+    let real = |s: &str, p: &Path| !photo_clubs.get(&key(p)).is_some_and(|cs| cs.iter().any(|c| c == s && !plays(c, s)));
+    let mut chosen: IndexMap<String, PathBuf> = IndexMap::new();
+    for (sid, photos) in inside.iter().chain(outside.iter()) {
+        if chosen.contains_key(sid) {
+            continue;
+        }
+        if let Some(p) = photos.iter().find(|p| real(sid, p)) {
+            chosen.insert(sid.clone(), p.clone());
+        }
     }
-    r.stadium_no_photo = listed.iter().filter(|s| !inside.contains_key(*s)).count();
-    // A pack that also links a photo to a club (club-keyed packs often add a stadium line with the club's id) has
-    // already placed it: reading that line as a stadium id would give it to another club.
-    let mut grounds: Vec<(String, PathBuf)> = inside.into_iter().filter(|(_, p)| !club_photos.contains(&key(p))).collect();
+    let mut grounds: Vec<(String, PathBuf)> = chosen.into_iter().collect();
     grounds.sort_by(|a, b| num_cmp(&a.0, &b.0));
-    r.stadium_no_club = grounds.iter().filter(|(s, _)| !table.contains_key(s)).count();
+    r.stadium_no_club =
+        grounds.iter().filter(|(s, p)| !table.contains_key(s) && !photo_clubs.contains_key(&key(p))).count();
+
+    // A club whose own photo the pack ties to another ground than FM27's has moved since the pack was made: when the
+    // packs have a photo of its FM27 ground, it gets that one (the card shows that ground's name).
+    let with_photo: HashSet<&str> = grounds.iter().map(|(s, _)| s.as_str()).collect();
+    let mut home: HashMap<&str, Vec<&str>> = HashMap::new(); // club -> its FM27 grounds (twin records too)
+    for (s, cs) in table {
+        for c in cs {
+            home.entry(c.trim_start_matches('~')).or_default().push(s);
+        }
+    }
+    let moved: Vec<(String, PathBuf)> = club
+        .iter()
+        .filter(|(c, p)| {
+            let tied: Vec<&String> = photo_grounds.get(&key(p)).into_iter().flatten().filter(|s| real(s, p)).collect();
+            !tied.is_empty()
+                && !tied.iter().any(|s| plays(c, s))
+                && home.get(c.as_str()).is_some_and(|g| g.iter().any(|s| with_photo.contains(s)))
+        })
+        .map(|(c, p)| (c.clone(), p.clone()))
+        .collect();
+    for (c, _) in &moved {
+        club.shift_remove(c);
+    }
     for pass in 0..2 {
         // the club's own stadium first, then a twin record at the same spot
         for (sid, photo) in &grounds {
@@ -371,6 +409,13 @@ pub fn scan(
                 club.insert(c.to_string(), photo.clone());
                 r.from_stadium += 1;
             }
+        }
+    }
+    for (c, p) in moved {
+        if club.contains_key(&c) {
+            r.moved += 1;
+        } else {
+            club.insert(c, p);
         }
     }
     if table.is_empty() {
