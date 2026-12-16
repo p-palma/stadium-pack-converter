@@ -100,8 +100,9 @@ Inter, 156312 for Milan) and the row is the other record; it's used only when th
 GitHub Actions (`.github/workflows/build.yml`) builds and tests it on Windows, Linux and Mac; a `v*` tag makes a
 draft release with the three downloads.
 
-Version 1.0 was a Windows-only C# app (`StadiumPackConverter.cs`, `build.bat`); 2.0 is the same converter in Rust,
-checked to write the same files from the same packs.
+Version 1.0 was a Windows-only C# app; its source is in the `v1.0` tag and its exe in the
+[1.0 release](https://github.com/p-palma/stadium-pack-converter/releases/tag/v1.0). 2.0 is the same converter in
+Rust, checked to write the same files from the same packs.
 
 ## Licence
 
