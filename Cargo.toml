@@ -19,7 +19,7 @@ path = "src/bin/make-stadium-table.rs"
 [dependencies]
 dirs = "7.0.0"
 # glow (OpenGL) instead of the default wgpu: a much smaller app for one small window
-eframe = { version = "0.38.0", default-features = false, features = ["glow", "default_fonts", "accesskit", "wayland", "x11"] }
+eframe = { version = "0.38.0", default-features = false, features = ["glow", "default_fonts", "accesskit", "clipboard", "wayland", "x11"] }
 image = { version = "0.25.10", default-features = false, features = ["ico", "png"] }
 indexmap = "2.15.0"
 regex = "1.13.2"
