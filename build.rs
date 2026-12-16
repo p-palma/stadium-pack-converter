@@ -9,11 +9,11 @@ fn main() {
     let text = if table.exists() { fs::read_to_string(table).expect("stadium-clubs.csv") } else { String::new() };
     fs::write(Path::new(&out).join("stadium-clubs.csv"), text).unwrap();
     println!("cargo:rerun-if-changed=resources/stadium-clubs.csv");
-    println!("cargo:rerun-if-changed=app.ico");
+    println!("cargo:rerun-if-changed=resources/app.ico");
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut res = winresource::WindowsResource::new();
-        res.set_icon("app.ico")
+        res.set_icon("resources/app.ico")
             .set("FileDescription", "Stadium Pack Converter")
             .set("ProductName", "Kojuro Skin for FM27")
             .set("CompanyName", "KojuroPP")

@@ -31,7 +31,6 @@ use std::sync::LazyLock;
 
 pub const OUT_NAME: &str = "Stadium Pack";
 pub const MARKER: &str = "<!-- made by stadium-pack-converter (Kojuro skin) -->";
-pub const CREDITS: &str = include_str!("../CREDITS.txt");
 const EMBEDDED_TABLE: &str = include_str!(concat!(env!("OUT_DIR"), "/stadium-clubs.csv"));
 const EXTS: [&str; 5] = [".jpg", ".jpeg", ".png", ".bmp", ".tga"];
 /// FM27 on Steam (Linux players run it through Proton, inside this app's prefix).
@@ -196,6 +195,10 @@ pub fn run(
     let photos = scan(sources, output, table, &mut r, log);
 
     fs::create_dir_all(output).map_err(|e| e.to_string())?;
+    if output.join("config.xml").is_file() {
+        // our own folder (another pack's config stops the run above): versions before 2.0 also wrote a CREDITS.txt
+        let _ = fs::remove_file(output.join("CREDITS.txt"));
+    }
     if let Ok(rd) = fs::read_dir(output) {
         for e in rd.filter_map(Result::ok) {
             let n = e.file_name().to_string_lossy().to_lowercase();
@@ -240,7 +243,6 @@ pub fn run(
     }
     cfg += "\t</list>\n</record>\n";
     fs::write(output.join("config.xml"), cfg).map_err(|e| e.to_string())?;
-    fs::write(output.join("CREDITS.txt"), CREDITS).map_err(|e| e.to_string())?;
     r.clubs = written.len();
     progress(total, total);
     Ok(r)

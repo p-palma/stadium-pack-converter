@@ -27,7 +27,7 @@ pub fn run() -> ExitCode {
         .with_inner_size([520.0, 336.0])
         .with_resizable(false)
         .with_maximize_button(false);
-    if let Ok(img) = image::load_from_memory_with_format(include_bytes!("../app.ico"), image::ImageFormat::Ico) {
+    if let Ok(img) = image::load_from_memory_with_format(include_bytes!("../resources/app.ico"), image::ImageFormat::Ico) {
         let img = img.to_rgba8();
         viewport = viewport.with_icon(egui::IconData { width: img.width(), height: img.height(), rgba: img.into_raw() });
     }

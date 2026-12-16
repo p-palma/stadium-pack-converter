@@ -101,7 +101,7 @@ fn stadium_ids_go_to_every_club_that_plays_there() {
     assert_eq!((r.clubs, r.from_stadium, r.stadium_no_club, r.stadium_no_photo, r.missing), (6, 6, 1, 1, 0));
     assert_eq!(fs::read_dir(&out).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("stadium_")).count(), 4);
     assert!(fs::read_to_string(out.join("config.xml")).unwrap().contains(MARKER));
-    assert!(out.join("CREDITS.txt").is_file());
+    assert!(!out.join("CREDITS.txt").exists());
 }
 
 #[test]
@@ -280,6 +280,9 @@ fn never_overwrites_another_packs_config_but_reruns_its_own() {
     put(&out.join("stadium_999.png"), "stale");
     convert(&[d.join("pack")], &out, &Table::new());
     assert!(!out.join("stadium_999.png").exists());
+    put(&out.join("CREDITS.txt"), "written by 1.0"); // a rerun over an older version's folder tidies it
+    convert(&[d.join("pack")], &out, &Table::new());
+    assert!(!out.join("CREDITS.txt").exists());
     convert(&[d.join("pack")], &out, &Table::new()); // its own config: fine
     assert_eq!(ids(&out), ["1"]);
 }
