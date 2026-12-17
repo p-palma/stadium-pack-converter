@@ -22,20 +22,26 @@ Get the skin: https://ko-fi.com/s/2817643952
    - Linux: make the file executable (`chmod +x stadium-pack-converter-linux`) and run it.
 
    The app is free and not signed, so the system doesn't know it yet.
-3. **Your stadium pack folder**: click *Choose...* and pick the pack's folder.
-4. **Save to** is already filled in with FM27's `graphics/Stadium Pack` folder. Keep it:
+3. **Stadium packs**: drop the pack's folder on the window, or click *Choose folder…* and pick it. Pasting a
+   folder's path (Ctrl+V) adds it too.
+4. **Save to** shows *Stadium Pack, in FM27's graphics folder*. Keep it:
    - Windows: `Documents\Sports Interactive\Football Manager 27\graphics\Stadium Pack`
    - Mac: `~/Library/Application Support/Sports Interactive/Football Manager 27/graphics/Stadium Pack`
    - Linux: the same folder inside FM27's Proton prefix (`steamapps/compatdata/4530370/pfx/drive_c/users/steamuser/Documents/...`)
-5. Click **Convert Stadium Pack**. After a few seconds it shows how many clubs have a photo.
-6. Start FM27 and open a club page.
 
-Using several packs? Put them in one folder and choose that folder. Added or removed a pack? Run it again.
-To remove the photos, delete `graphics/Stadium Pack`.
+   *Change…* saves it somewhere else (then copy the folder into FM27's `graphics` folder). A folder that already
+   holds other files gets a `Stadium Pack` folder inside it.
+5. Click **Convert Stadium Pack**. The button fills up as it works; after a few seconds the app shows how many clubs
+   have a photo, and *Open the folder* shows the result.
+6. Start FM27 (restart it if it was open) and open a club page.
+
+Using several packs? Add them all (*Add pack…*, or drop them on the window): the first in the list wins a ground
+two packs share, and × takes one off the list. Added or removed a pack? Convert again: it replaces the folder it
+made before, also one made by version 1.0. To remove the photos, delete `graphics/Stadium Pack`.
 
 ## What it does
 
-- Reads every `config.xml` in the folder you choose (packs inside packs too) and takes each
+- Reads every `config.xml` in the folders you choose (packs inside packs too) and takes each
   `pictures/club/<id>/stadium` line (`team/<id>` only as a fallback). Folders named *stadium* with
   loose `<club id>.jpg` files and no config work too.
 - Packs that name photos after the **stadium** (`pictures/stadium/<id>/stadium` or `/background`,
@@ -71,38 +77,6 @@ Checked on 16 Dec 2026 with FM27's database; the counts are the clubs that get a
 sortitoutsi's complete pack was also checked in FM27: the club pages showed the right grounds. FM Scout's packs are
 made for FM24; with Mini Stadiums, 156 clubs that moved ground since then get their FM27 ground. Converting several
 packs together reaches more clubs: sortitoutsi plus Mini Stadiums gives 30,930.
-
-## Build it yourself
-
-Rust (https://rustup.rs), then in this folder:
-
-```
-cargo run --release --bin make-stadium-table -- "<FM27 folder>"
-cargo build --release
-```
-
-The first line makes `resources/stadium-clubs.csv` from your own FM27 install (it only reads the game's database, in
-about 2 seconds); the build embeds it. Without it the app still converts packs named by club id. Make the table again
-after an FM update that changes the database. The app is in `target/release/`.
-
-`stadium-clubs.csv` has one row per club at a stadium, FM27 database ids only, and opens in a spreadsheet: filter
-`club_id` to find a club's ground. `same_spot` is `yes` when FM keeps the club's ground twice (San Siro: 1205 for
-Inter, 156312 for Milan) and the row is the other record; it's used only when the club's own record has no photo.
-
-| stadium_id | club_id | same_spot |
-|---|---|---|
-| 1205 | 1135 | |
-| 1205 | 1099 | yes |
-
-`cargo test --release` runs the tests. Test mode without the window:
-`stadium-pack-converter --source <pack folder> [--source <another>] --out <folder> [--report <file>] [--table <stadium-clubs.csv>]`
-
-GitHub Actions (`.github/workflows/build.yml`) builds and tests it on Windows, Linux and Mac; a `v*` tag makes a
-draft release with the three downloads.
-
-Version 1.0 was a Windows-only C# app; its source is in the `v1.0` tag and its exe in the
-[1.0 release](https://github.com/p-palma/stadium-pack-converter/releases/tag/v1.0). 2.0 is the same converter in
-Rust, checked to write the same files from the same packs.
 
 ## Licence
 
