@@ -1,0 +1,41 @@
+[package]
+name = "stadium-pack-converter"
+version = "2.0.0"
+edition = "2021"
+description = "Converts a Football Manager stadium picture pack for the Kojuro skin's stadium card"
+license = "MIT"
+repository = "https://github.com/p-palma/stadium-pack-converter"
+default-run = "stadium-pack-converter"
+
+[[bin]]
+name = "stadium-pack-converter"
+path = "src/main.rs"
+
+# Makes stadium-clubs.csv from FM27's own database (run once per FM database update; see README).
+[[bin]]
+name = "make-stadium-table"
+path = "src/bin/make-stadium-table.rs"
+
+[dependencies]
+dirs = "7.0.0"
+# glow (OpenGL) instead of the default wgpu: a much smaller app for one small window
+eframe = { version = "0.38.0", default-features = false, features = ["glow", "default_fonts", "accesskit", "clipboard", "wayland", "x11"] }
+image = { version = "0.25.10", default-features = false, features = ["ico", "png"] }
+indexmap = "2.15.0"
+regex = "1.13.2"
+rfd = "0.18.0"
+ruzstd = "0.9.1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+
+[build-dependencies]
+winresource = "0.1.34"
+
+# winit's default features on Linux (X11 + Wayland, loading the Wayland libraries at run time); eframe can't pass
+# them on with default-features off.
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = "0.30.13"
